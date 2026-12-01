@@ -20,7 +20,7 @@ The console only treats a line as EOF when the **whole line** equals `Ctrl+Z`, s
 
 ## Install
 
-1. Download `KK_VNGEQuitFix.dll` from [Releases](https://github.com/Magicgazer/KK_VngeQuitFix/releases/latest).
+1. Download `KK_VNGEQuitFix.dll` from [Releases](https://github.com/Magicgazer/KK_VNGEQuitFix/releases/latest).
 2. Copy it into `<GameDir>\BepInEx\plugins\`.
 3. Make sure `Unity.Console.BepInEx.dll` (VNGE console) stays **enabled**.
 4. Start the game, use VNGE as usual, and close the window — it exits normally.

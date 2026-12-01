@@ -1,5 +1,4 @@
 using System;
-using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -7,7 +6,7 @@ using BepInEx;
 using BepInEx.Logging;
 using HarmonyLib;
 
-namespace VngeQuitFix
+namespace KK_VNGEQuitFix
 {
     /// <summary>
     /// Keeps the VNGE / Unity.Console plugin enabled but avoids its broken shutdown path.
@@ -28,14 +27,10 @@ namespace VngeQuitFix
     /// is nevertheless loaded after us, the AppDomain.AssemblyLoad handler hooks it right away;
     /// no polling thread is involved.
     /// </summary>
-    [BepInPlugin(PluginGuid, PluginName, PluginVersion)]
+    [BepInPlugin(MyPluginInfo.PLUGIN_GUID, MyPluginInfo.PLUGIN_NAME, MyPluginInfo.PLUGIN_VERSION)]
     [BepInDependency(ConsolePluginGuid, BepInDependency.DependencyFlags.SoftDependency)]
-    public class FixPlugin : BaseUnityPlugin
+    public class Plugin : BaseUnityPlugin
     {
-        private const string PluginGuid = "org.dsh.vngequitfix";
-        private const string PluginName = "VNGE Quit Fix";
-        private const string PluginVersion = "1.2.2";
-
         // GUID of Unity.Console.BepInEx.dll (class Unity.ConsoleK.BepInEx.ConsolePlugin).
         private const string ConsolePluginGuid = "a43c1bf8-9f95-4077-b8c1-fa9ec3d94dcd";
         private const string ConsolePluginTypeName = "Unity.ConsoleK.BepInEx.ConsolePlugin";
@@ -56,15 +51,14 @@ namespace VngeQuitFix
 
         private static readonly object HookLock = new object();
         private static readonly MethodInfo PrefixMethod =
-            typeof(FixPlugin).GetMethod("Prefix", BindingFlags.Static | BindingFlags.NonPublic);
+            typeof(Plugin).GetMethod("Prefix", BindingFlags.Static | BindingFlags.NonPublic);
 
-        internal static ManualLogSource LogSource;
+        internal static new ManualLogSource Logger;
         private static Harmony _harmony;
         private static FieldInfo _runThreadField;
         private static volatile bool _hooked;
         private static volatile bool _gaveUp;
         private static volatile bool _subscribed;
-        private static bool _hookFailureLogged;
         private static bool _shutdownHandled;
 
         [DllImport("kernel32.dll", SetLastError = true)]
@@ -90,16 +84,12 @@ namespace VngeQuitFix
 
         private void Awake()
         {
-            LogSource = Logger;
-
-            LogInfo("=== " + PluginName + " " + PluginVersion + " loaded (" +
-                Path.GetFileName(Assembly.GetExecutingAssembly().Location) + ") ===");
-
+            Logger = base.Logger;
             // Subscribe before the first scan so an assembly loaded on another thread cannot
             // slip through the gap between the scan and the subscription.
             Subscribe();
             try { TryHook(null); }
-            catch (Exception e) { LogWarning("initial hook failed: " + e.GetType().FullName + ": " + e.Message); }
+            catch (Exception e) { Logger.LogWarning("initial hook failed: " + e.GetType().FullName + ": " + e.Message); }
             if (_hooked || _gaveUp) Unsubscribe();
         }
 
@@ -113,7 +103,7 @@ namespace VngeQuitFix
             }
             catch (Exception e)
             {
-                LogDebug("AssemblyLoad subscribe failed: " + e.GetType().Name + ": " + e.Message);
+                Logger.LogWarning("AssemblyLoad subscribe failed: " + e.GetType().Name + ": " + e.Message);
             }
         }
 
@@ -122,7 +112,7 @@ namespace VngeQuitFix
             if (!_subscribed) return;
             _subscribed = false;
             try { AppDomain.CurrentDomain.AssemblyLoad -= OnAssemblyLoad; }
-            catch (Exception e) { LogDebug("AssemblyLoad unsubscribe failed: " + e.GetType().Name); }
+            catch { }
         }
 
         private static void OnAssemblyLoad(object sender, AssemblyLoadEventArgs args)
@@ -136,10 +126,9 @@ namespace VngeQuitFix
 
                 if (_hooked || _gaveUp) Unsubscribe();
             }
-            catch (Exception e)
+            catch
             {
                 // Never let an exception escape into the assembly loader.
-                LogDebug("AssemblyLoad handler failed: " + e.GetType().Name + ": " + e.Message);
             }
         }
 
@@ -156,7 +145,7 @@ namespace VngeQuitFix
             if (ReferenceEquals(onDisable, null))
             {
                 _gaveUp = true;
-                LogWarning(OnDisableMethodName + "() not found on " + pluginType.FullName + "; quit fix disabled");
+                Logger.LogWarning(OnDisableMethodName + "() not found on " + pluginType.FullName + "; quit fix disabled");
                 return;
             }
 
@@ -169,7 +158,7 @@ namespace VngeQuitFix
 
                 try
                 {
-                    if (ReferenceEquals(_harmony, null)) _harmony = new Harmony(PluginGuid);
+                    if (ReferenceEquals(_harmony, null)) _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
                     _harmony.Patch(
                         onDisable,
                         new HarmonyMethod(PrefixMethod),
@@ -183,16 +172,12 @@ namespace VngeQuitFix
                         BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
 
                     _hooked = true;
-                    LogInfo("hooked " + pluginType.FullName + "::" + OnDisableMethodName);
+                    Logger.LogInfo("hooked " + pluginType.FullName + "::" + OnDisableMethodName);
                 }
                 catch (Exception e)
                 {
                     _gaveUp = true;
-                    if (!_hookFailureLogged)
-                    {
-                        _hookFailureLogged = true;
-                        LogWarning("hook failed: " + e.GetType().FullName + ": " + e.Message);
-                    }
+                    Logger.LogWarning("hook failed: " + e.GetType().FullName + ": " + e.Message);
                 }
             }
             finally
@@ -245,43 +230,34 @@ namespace VngeQuitFix
                 _shutdownHandled = true;
 
                 Thread replThread = GetRunThread(__instance);
-                if (!IsAlive(replThread))
-                {
-                    LogDebug("OnDisable: REPL thread is not running; nothing to stop");
-                    return false;
-                }
+                if (!IsAlive(replThread)) return false;
 
-                LogInfo("OnDisable: REPL thread alive, injecting EOF");
                 InjectEof();
 
                 int waited = JoinFor(replThread, WaitTimeoutMs);
                 if (!IsAlive(replThread))
                 {
-                    LogInfo("REPL thread exited in " + waited + "ms; skipping original Shutdown");
+                    Logger.LogInfo("REPL thread exited in " + waited + "ms");
                     return false;
                 }
 
-                LogDebug("REPL still alive after " + waited + "ms; trying FreeConsole fallback");
-                bool freed;
-                try { freed = FreeConsole(); }
-                catch (Exception e) { freed = false; LogDebug("FreeConsole threw " + e.GetType().Name); }
-                LogDebug("FreeConsole=" + freed);
+                try { FreeConsole(); } catch { }
 
                 int waited2 = JoinFor(replThread, WaitTimeoutMs);
                 int total = waited + waited2;
                 if (!IsAlive(replThread))
                 {
-                    LogInfo("REPL thread exited in " + total + "ms after inject+FreeConsole; skipping original Shutdown");
+                    Logger.LogInfo("REPL thread exited in " + total + "ms after FreeConsole");
                 }
                 else
                 {
-                    LogWarning("REPL thread still alive after " + total + "ms; exit may be slower than usual");
+                    Logger.LogWarning("REPL thread still alive after " + total + "ms; exit may be slower than usual");
                 }
                 return false;
             }
             catch (Exception e)
             {
-                LogWarning("OnDisable interception failed: " + e.GetType().FullName + ": " + e.Message);
+                Logger.LogWarning("OnDisable interception failed: " + e.GetType().FullName + ": " + e.Message);
                 return false;
             }
         }
@@ -322,7 +298,7 @@ namespace VngeQuitFix
         /// half-typed line in the console, the first pair executes it and the second pair then
         /// ends the clean prompt.
         /// </summary>
-        private static bool InjectEof()
+        private static void InjectEof()
         {
             IntPtr handle = CreateFile(
                 "CONIN$",
@@ -335,29 +311,24 @@ namespace VngeQuitFix
 
             if (handle == IntPtr.Zero || handle.ToInt64() == -1)
             {
-                LogWarning("CONIN$ open failed (error=" + Marshal.GetLastWin32Error() + "); skipping key injection");
-                return false;
+                Logger.LogWarning("CONIN$ open failed (error=" + Marshal.GetLastWin32Error() + "); skipping key injection");
+                return;
             }
 
             try
             {
-                INPUT_RECORD[] records = new INPUT_RECORD[4];
-                records[0] = MakeKey(VirtualKeyZ, EofChar, LeftCtrlPressed);
-                records[1] = MakeKey(VirtualKeyReturn, '\r', 0);
-                records[2] = MakeKey(VirtualKeyZ, EofChar, LeftCtrlPressed);
-                records[3] = MakeKey(VirtualKeyReturn, '\r', 0);
-
+                INPUT_RECORD[] records =
+                [
+                    MakeKey(VirtualKeyZ, EofChar, LeftCtrlPressed),
+                    MakeKey(VirtualKeyReturn, '\r', 0),
+                    MakeKey(VirtualKeyZ, EofChar, LeftCtrlPressed),
+                    MakeKey(VirtualKeyReturn, '\r', 0),
+                ];
                 uint written;
-                bool ok = WriteConsoleInput(handle, records, (uint)records.Length, out written);
-                if (!ok)
+                if (!WriteConsoleInput(handle, records, (uint)records.Length, out written))
                 {
-                    LogWarning("WriteConsoleInput failed (error=" + Marshal.GetLastWin32Error() + ")");
-                    return false;
+                    Logger.LogWarning("WriteConsoleInput failed (error=" + Marshal.GetLastWin32Error() + ")");
                 }
-
-                if (written == (uint)records.Length) LogDebug("WriteConsoleInput wrote " + written + " records");
-                else LogDebug("WriteConsoleInput wrote " + written + "/" + records.Length + " records");
-                return true;
             }
             finally
             {
@@ -367,28 +338,16 @@ namespace VngeQuitFix
 
         private static INPUT_RECORD MakeKey(ushort virtualKeyCode, char unicodeChar, uint controlKeyState)
         {
-            INPUT_RECORD record = new INPUT_RECORD();
-            record.EventType = KeyEventType;
-            record.bKeyDown = 1;
-            record.wRepeatCount = 1;
-            record.wVirtualKeyCode = virtualKeyCode;
-            record.UnicodeChar = unicodeChar;
-            record.dwControlKeyState = controlKeyState;
-            return record;
-        }
-
-        private static void LogInfo(string message) { Log(LogLevel.Info, message); }
-        private static void LogDebug(string message) { Log(LogLevel.Debug, message); }
-        private static void LogWarning(string message) { Log(LogLevel.Warning, message); }
-
-        private static void Log(LogLevel level, string message)
-        {
-            try
+            INPUT_RECORD record = new INPUT_RECORD
             {
-                ManualLogSource source = LogSource;
-                if (!ReferenceEquals(source, null)) source.Log(level, "[QuitFix] " + message);
-            }
-            catch { }
+                EventType = KeyEventType,
+                bKeyDown = 1,
+                wRepeatCount = 1,
+                wVirtualKeyCode = virtualKeyCode,
+                UnicodeChar = unicodeChar,
+                dwControlKeyState = controlKeyState
+            };
+            return record;
         }
     }
 }

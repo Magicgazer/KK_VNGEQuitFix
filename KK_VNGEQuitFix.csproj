@@ -1,0 +1,41 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net35</TargetFramework>
+    <AssemblyName>Magicgazer.VNGEQuitFix</AssemblyName>
+    <Product>VNGE Quit Fix</Product>
+    <Version>1.3.0</Version>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <LangVersion>latest</LangVersion>
+    <RestoreAdditionalProjectSources>
+      https://api.nuget.org/v3/index.json;
+      https://nuget.bepinex.dev/v3/index.json;
+      https://nuget.samboy.dev/v3/index.json
+    </RestoreAdditionalProjectSources>
+    <RootNamespace>KK_VNGEQuitFix</RootNamespace>
+
+    <Authors>https://github.com/Magicgazer/KK_VngeQuitFix</Authors>
+    <Description>Fix CharaStudio hanging on exit caused by the VNGE / Unity.Console shutdown bug</Description>
+    <PackageProjectUrl>$(Authors)</PackageProjectUrl>
+    <RepositoryUrl>$(Authors)</RepositoryUrl>
+    <TargetName>KK_VNGEQuitFix</TargetName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.Analyzers" Version="1.*" PrivateAssets="all" />
+    <PackageReference Include="BepInEx.Core" Version="5.*" />
+    <PackageReference Include="BepInEx.PluginInfoProps" Version="2.*" />
+    <PackageReference Include="UnityEngine.Modules" Version="5.6.2" IncludeAssets="compile" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(TargetFramework.TrimEnd(`0123456789`))' == 'net'">
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.2"
+      PrivateAssets="all" />
+  </ItemGroup>
+
+  <Target Name="Deploy" AfterTargets="Build">
+    <Copy SourceFiles="$(TargetDir)$(TargetFileName)"
+      DestinationFolder="$(GameDir)\BepInEx\plugins\" Condition="Exists('$(GameDir)')"></Copy>
+  </Target>
+
+</Project>

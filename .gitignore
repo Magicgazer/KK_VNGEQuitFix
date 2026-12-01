@@ -1,5 +1,4 @@
 # Build output
-dist/
 bin/
 obj/
 *.user
@@ -13,3 +12,5 @@ BepInEx/
 # OS
 Thumbs.db
 desktop.ini
+
+Directory.Build.props

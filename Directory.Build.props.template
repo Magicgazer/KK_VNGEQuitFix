@@ -1,0 +1,5 @@
+<Project>
+  <PropertyGroup>
+    <GameDir>C:\Your\koikatu\path</GameDir>
+  </PropertyGroup>
+</Project>

@@ -42,9 +42,15 @@ Delete `<GameDir>\BepInEx\plugins\KK_VNGEQuitFix.dll`.
 
 Requirements: .NET SDK and NuGet access.
 
-```
-dotnet build -c Release
-```
+1. Rename `Directory.Build.props.template` to `Directory.Build.props` in the project directory and set the value of `GameDir` to your game root.
+
+2. Build in the project directory:
+
+   ```
+   dotnet build -c Release
+   ```
+
+The `Deploy` target automatically copies the DLL to `<GameDir>\BepInEx\plugins`.
 
 ## License
 

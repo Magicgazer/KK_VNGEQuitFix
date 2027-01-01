@@ -42,9 +42,15 @@ VNGE 控制台只有在**整行**等于 `Ctrl+Z` 时才把它当作 EOF，所以
 
 需要 .NET SDK 和 NuGet 网络访问。
 
-```
-dotnet build -c Release
-```
+1. 将项目目录下的 `Directory.Build.props.template` 改名为 `Directory.Build.props`，并把 `GameDir` 的值改为你的游戏根目录。
+
+2. 在项目目录执行：
+
+   ```
+   dotnet build -c Release
+   ```
+
+`Deploy` 目标会自动把 DLL 复制到 `<GameDir>\BepInEx\plugins`。
 
 ## 许可
 

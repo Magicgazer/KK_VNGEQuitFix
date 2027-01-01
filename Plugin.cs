@@ -14,8 +14,10 @@ namespace KK_VNGEQuitFix
     /// </summary>
     [BepInPlugin(MyPluginInfo.PLUGIN_GUID, MyPluginInfo.PLUGIN_NAME, MyPluginInfo.PLUGIN_VERSION)]
     [BepInDependency(ConsolePluginGuid, BepInDependency.DependencyFlags.HardDependency)]
+    [BepInProcess(ProcessName)]
     public class Plugin : BaseUnityPlugin
     {
+        private const string ProcessName = "CharaStudio";
         private const string ConsolePluginGuid = "a43c1bf8-9f95-4077-b8c1-fa9ec3d94dcd";
         private const string ConsolePluginTypeName = "Unity.ConsoleK.BepInEx.ConsolePlugin";
         private const int WaitTimeoutMs = 1000;
